@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 from complaint_extractor import extract_complaint, ComplaintDetails
 from resolve_agent import ask_resolveai
 from openai import RateLimitError, APIConnectionError, APITimeoutError
+from resolve_graph import app as resolve_graph
+import uuid
 
 load_dotenv()
 import asyncio
@@ -180,12 +182,30 @@ def askagent(request:AgentRequest):
 @app.post("/complaints/resolve")
 def complaintagent(request:ComplaintRequest):
     try:
-        comp = extract_complaint(request.complaint)
-        if comp.order_id is None:
-            return {"complaint":comp,"answer":"Please provide a valid order id"}
-        ans = ask_resolveai(request.complaint)
+        config = {
+            "configurable": {
+                "thread_id": str(uuid.uuid4())
+            }
+        }
 
-        return {"complaint": comp, "answer": ans}
+        result = resolve_graph.invoke(
+            {
+                "complaint": request.complaint,
+                "order_id": None,
+                "issue_type": None,
+                "answer": None,
+                "messages": []
+            },
+            config=config
+        )
+
+        return {
+            "complaint": {
+                "order_id": result["order_id"],
+                "issue_type": result["issue_type"]
+                    },
+                "answer": result["answer"]
+         }
     except RateLimitError:
         raise HTTPException(status_code=503,detail="AI service temporarily unavailable")
     except APITimeoutError:
